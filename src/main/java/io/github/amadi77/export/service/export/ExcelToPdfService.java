@@ -35,14 +35,26 @@ public class ExcelToPdfService {
         }
         ensureOfficeManagerStarted();
         File tempPdf = Files.createTempFile("export-" + UUID.randomUUID(), ".pdf").toFile();
-        JodConverter
-                .convert(inputFile)
-                .to(tempPdf)
-                .execute();
-        return tempPdf;
+        try {
+            executeConversion(inputFile, tempPdf);
+            return tempPdf;
+        } catch (Exception e) {
+            try {
+                Files.deleteIfExists(tempPdf.toPath());
+            } catch (IOException ignored) {
+            }
+            throw e;
+        }
     }
 
-    private void ensureOfficeManagerStarted() throws OfficeException {
+    protected void executeConversion(File inputFile, File outputFile) throws OfficeException {
+        JodConverter
+                .convert(inputFile)
+                .to(outputFile)
+                .execute();
+    }
+
+    protected void ensureOfficeManagerStarted() throws OfficeException {
         if (officeManager != null && officeManager.isRunning()) {
             return;
         }

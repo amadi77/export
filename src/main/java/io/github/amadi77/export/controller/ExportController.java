@@ -4,9 +4,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,13 +20,11 @@ import io.github.amadi77.export.model.ExportQueryModel;
 import io.github.amadi77.export.model.PageQueryParams;
 import io.github.amadi77.export.service.ExportService;
 
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 @RestController
 @RequestMapping("${export.web.base-path:/api/v1/exports}")
-@ConditionalOnProperty(prefix = "export.web", name = "enabled", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 public class ExportController {
 
@@ -42,11 +41,14 @@ public class ExportController {
         InputStreamResource resource = new InputStreamResource(exportExcelResponse.inputStream());
         String contentType = determineContentType(exportExcelResponse.fileName());
 
-        String encodedFileName = URLEncoder.encode(exportExcelResponse.fileName(), StandardCharsets.UTF_8);
+        String fileName = exportExcelResponse.fileName() != null ? exportExcelResponse.fileName() : "export";
+        ContentDisposition contentDisposition = ContentDisposition.attachment()
+                .filename(fileName, StandardCharsets.UTF_8)
+                .build();
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
-                .header("Content-Disposition", "attachment; filename*=UTF-8''" + encodedFileName)
+                .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition.toString())
                 .body(resource);
     }
 

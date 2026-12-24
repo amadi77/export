@@ -5,11 +5,19 @@ import io.github.amadi77.export.autoconfig.ExportProperties;
 import io.github.amadi77.export.entity.ExportEntity;
 import org.junit.jupiter.api.Test;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Target;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ExportUtilsTest {
+
+    @Test
+    void excelFieldAnnotationTargetsFieldsOnly() {
+        Target target = ExcelField.class.getAnnotation(Target.class);
+        assertThat(target.value()).containsExactly(ElementType.FIELD);
+    }
 
     static class BaseDto {
         @ExcelField(name = "Base Field", order = 1)

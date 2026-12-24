@@ -40,6 +40,7 @@ import java.nio.file.Files;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashSet;
 import java.util.LinkedList;
@@ -252,7 +253,8 @@ public class ExportGenerator {
         } catch (Exception e) {
             log.error("Export generation failed for file={}", export.getFileName(), e);
             export.setStatus(ExportStatus.FAILED);
-            export.setErrorMessage(e.getMessage());
+            String message = e.getMessage();
+            export.setErrorMessage((message != null && !message.isBlank()) ? message : e.getClass().getSimpleName());
         } finally {
             long elapsed = System.currentTimeMillis() - startTime;
             log.info("Export {} finished with status {} in {} ms", export.getFileName(), export.getStatus(), elapsed);
@@ -278,6 +280,9 @@ public class ExportGenerator {
 
             int groupCount = 1;
             for (GroupData<T> eachGroup : groupData.getContent()) {
+                if (eachGroup == null) {
+                    continue;
+                }
                 if (eachGroup.getExportObject() != null && !eachGroup.getExportObject().isEmpty()) {
                     log.debug("Writing group {} of {}", groupCount++, groupData.getContent().size());
                     rowNumber = createGroupDataRow(
@@ -446,6 +451,9 @@ public class ExportGenerator {
             CellStyle normalStyle,
             boolean usePersianDates
     ) throws IllegalAccessException {
+        if (eachGroup == null || eachGroup.getItems() == null) {
+            return rowNumber;
+        }
         int indexInGroup = 1;
         for (T eachItem : eachGroup.getItems()) {
             Row itemRow = createNormalRow(rowNumber++, sheet);
@@ -494,7 +502,13 @@ public class ExportGenerator {
                         : ISO_DATE_TIME.format(dt);
             }
             case DATE_SQL -> {
-                LocalDate d = ((Date) rawValue).toLocalDate();
+                LocalDate d = switch (rawValue) {
+                    case Date sqlDate -> sqlDate.toLocalDate();
+                    case java.util.Date utilDate -> utilDate.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+                    case LocalDate localDate -> localDate;
+                    default -> throw ExportException.badRequest(
+                            "Unsupported value type for DATE_SQL mapper: " + rawValue.getClass().getName());
+                };
                 yield usePersianDates
                         ? DateTimeMapper.convertLocalDateToPersianDateStrWithDelimiter(d, "-")
                         : ISO_DATE.format(d);

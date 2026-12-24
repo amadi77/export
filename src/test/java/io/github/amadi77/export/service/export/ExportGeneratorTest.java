@@ -9,6 +9,7 @@ import io.github.amadi77.export.enums.ExportMapperType;
 import io.github.amadi77.export.enums.ExportStatus;
 import io.github.amadi77.export.enums.ExportType;
 import io.github.amadi77.export.exception.ExportException;
+import io.github.amadi77.export.model.GroupData;
 import io.github.amadi77.export.model.PageQueryParams;
 import io.github.amadi77.export.repository.ExportRepository;
 import io.github.amadi77.export.security.CurrentUserProvider;
@@ -19,6 +20,7 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.jodconverter.core.office.OfficeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -296,5 +298,88 @@ class ExportGeneratorTest {
                 .isInstanceOf(ExportException.class)
                 .extracting("status")
                 .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void excelToPdfServiceDeletesTempPdfWhenConversionFails() {
+        List<File> createdTargets = new java.util.ArrayList<>();
+        ExcelToPdfService failingService = new ExcelToPdfService(new ExportProperties.PdfProperties()) {
+            @Override
+            protected void ensureOfficeManagerStarted() {
+                // no-op for unit test
+            }
+
+            @Override
+            protected void executeConversion(File inputFile, File outputFile) throws OfficeException {
+                createdTargets.add(outputFile);
+                throw new OfficeException("LibreOffice crashed");
+            }
+        };
+
+        assertThatThrownBy(() -> failingService.convertExcelToPdf(new File("dummy.xlsx")))
+                .isInstanceOf(OfficeException.class);
+        assertThat(createdTargets).hasSize(1);
+        assertThat(createdTargets.get(0)).doesNotExist();
+    }
+
+    static class UtilDateDto {
+        @ExcelField(name = "LegacyDate", order = 1, needMappers = true, mapperType = ExportMapperType.DATE_SQL)
+        private final java.util.Date legacyDate;
+
+        UtilDateDto(java.util.Date legacyDate) {
+            this.legacyDate = legacyDate;
+        }
+    }
+
+    @Test
+    void handlesUtilDateNullGroupItemsAndNullExceptionMessages() throws Exception {
+        // 1. java.util.Date with DATE_SQL mapper
+        properties.getExcel().setUsePersianDates(false);
+        ExportEntity dateEntity = generator.requestExport(
+                null, null, ExportRequest.builder().name("UtilDate").title("UtilDate").type(ExportType.EXCEL).build()
+        );
+        java.util.Date utilDate = java.util.Date.from(
+                LocalDate.of(2025, 3, 21).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+        );
+        generator.generateFromListSync(List.of(new UtilDateDto(utilDate)), dateEntity, UtilDateDto.class);
+        assertThat(dateEntity.getStatus()).isEqualTo(ExportStatus.COMPLETED);
+        try (var in = fileService.download(dateEntity.getFileUrl()); Workbook wb = new XSSFWorkbook(in)) {
+            assertThat(wb.getSheetAt(0).getRow(2).getCell(1).getStringCellValue()).isEqualTo("2025-03-21");
+        }
+
+        // 2. GroupData with null items list does not throw NPE
+        ExportEntity groupEntity = generator.requestExport(
+                null, null, ExportRequest.builder().name("NullGroupItems").title("NullGroupItems").type(ExportType.EXCEL).build()
+        );
+        generator.generateGroupableExcelFunctionalByCustomGroupFunction(
+                (filter, params) -> new PageImpl<>(List.of("grp")),
+                new PageQueryParams(),
+                f -> f,
+                "f",
+                key -> {
+                    GroupData<UtilDateDto> g = new GroupData<>();
+                    g.setExportObject(java.util.Map.of("Group", key));
+                    g.setItems(null);
+                    return g;
+                },
+                groupEntity,
+                UtilDateDto.class
+        );
+        assertThat(groupEntity.getStatus()).isEqualTo(ExportStatus.COMPLETED);
+
+        // 3. Exception with null message falls back to exception class name
+        ExportEntity nullMsgEntity = generator.requestExport(
+                null, null, ExportRequest.builder().name("NullMsg").title("NullMsg").type(ExportType.EXCEL).build()
+        );
+        generator.generateExcelFunctionalByList(
+                f -> {
+                    throw new NullPointerException();
+                },
+                "f",
+                nullMsgEntity,
+                UtilDateDto.class
+        );
+        assertThat(nullMsgEntity.getStatus()).isEqualTo(ExportStatus.FAILED);
+        assertThat(nullMsgEntity.getErrorMessage()).isEqualTo("NullPointerException");
     }
 }
