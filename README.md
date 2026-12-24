@@ -89,18 +89,145 @@ public class ReportService {
 }
 ```
 
-Other available `ExportGenerator` methods:
-- `generateFromList` / `generateFromListSync`
-- `generateExcelFunctionalByList`
-- `generateExcelFunctional` (auto-paginated)
-- `generateGroupableExcelFunctional` (auto-paginated + grouped rows using `Groupable` / `GroupableFilter`)
-- `generateGroupableExcelFunctionalByCustomGroupFunction`
-- `generateVerticalSingleRecordExcelFunctional` / `generateVerticalSingleRecordSync`
+Other available `ExportGenerator` methods are covered in the [Functional & Auto-Paginated Scenarios](#functional--auto-paginated-scenarios-recommended) section below.
 
 ### 3. List & Download via built-in endpoints
 
 - `GET /api/v1/exports` — paginated list of the current user's exports (supports `name`, `reportName`, `moduleName`, `from`, `to`, `statusList`, `pageNumber`, `pageSize`, `sort`, `sortKey`)
 - `GET /api/v1/exports/download/{fileName}` — downloads a `COMPLETED` export file
+
+## Functional & Auto-Paginated Scenarios (Recommended)
+
+The most powerful way to use `ExportGenerator` is to pass **functional interfaces / method references** from your existing query services instead of pre-loading rows into memory on the HTTP thread.
+
+When you pass a retrieval function:
+1. `requestExport(...)` immediately saves and returns a `PENDING` `ExportEntity` so your endpoint responds right away.
+2. In the background (`@Async("exportTaskExecutor")`), `ExportGenerator` maps your filter, **automatically fetches all pages** (starting at 10,000 rows/page and scaling to 50,000 for large result sets), generates the `.xlsx` or `.pdf`, uploads it via `IFileService`, and updates the job status (`IN_PROGRESS` → `COMPLETED` or `FAILED`).
+
+### Scenario A: Auto-Paginated Tabular Export (`generateExcelFunctional`)
+
+Reuse an existing paginated search method directly via a method reference (`BiFunction<FilterModel, PageQueryParams, Page<T>>`) and a filter mapper (`Function<F, FilterModel>`):
+
+```java
+@Service
+@RequiredArgsConstructor
+public class OrderExportService {
+    private final ExportGenerator exportGenerator;
+    private final OrderQueryService orderQueryService; // existing search(OrderQuery, PageQueryParams) -> Page<OrderRowDto>
+    private final OrderFilterMapper filterMapper;      // existing toQuery(OrderSearchRequest) -> OrderQuery
+
+    public ExportEntity exportOrders(OrderSearchRequest filter, PageQueryParams pageParams) {
+        ExportRequest request = ExportRequest.builder()
+                .name("Orders Report")
+                .title("Filtered Orders")
+                .reportName("Orders")
+                .moduleName("BILLING")
+                .type(ExportType.EXCEL)
+                .build();
+
+        ExportEntity job = exportGenerator.requestExport(filter.getFromDate(), filter.getToDate(), request);
+
+        // Runs asynchronously: maps filter, fetches every page automatically, builds & uploads file
+        exportGenerator.generateExcelFunctional(
+                orderQueryService::search,
+                filterMapper::toQuery,
+                filter,
+                pageParams,
+                job,
+                OrderRowDto.class
+        );
+        return job;
+    }
+}
+```
+
+### Scenario B: Auto-Paginated Grouped Export (`generateGroupableExcelFunctional`)
+
+Implement `Groupable` on your row DTO and `GroupableFilter` on your filter to automatically group paginated results under merged section banner rows:
+
+```java
+public class OrderRowDto implements Groupable {
+    @ExcelField(name = "Order Code", order = 1)
+    private String code;
+
+    @ExcelField(name = "Department", order = 2)
+    private String department;
+
+    @Override
+    public <F extends GroupableFilter> String getKey(F filter) {
+        return department;
+    }
+
+    @Override
+    public Map<String, Object> getGroupValue() {
+        return Map.of("Department", department);
+    }
+}
+```
+
+```java
+exportGenerator.generateGroupableExcelFunctional(
+        orderQueryService::search,
+        filterMapper::toQuery,
+        groupableFilter,
+        pageParams,
+        job,
+        OrderRowDto.class
+);
+```
+
+If your query already returns grouped aggregates (or you don't want your DTO to implement `Groupable`), pass a custom mapping function (`Function<E, GroupData<T>>`) instead:
+
+```java
+exportGenerator.generateGroupableExcelFunctionalByCustomGroupFunction(
+        departmentSummaryService::findPaged,
+        pageParams,
+        filterMapper::toQuery,
+        filter,
+        dept -> {
+            GroupData<OrderRowDto> group = new GroupData<>(dept.getCode(), Map.of("Department", dept.getName()));
+            group.setExportObject(Map.of("Department", dept.getName(), "Total", dept.getTotalAmount()));
+            group.setItems(dept.getOrders());
+            return group;
+        },
+        job,
+        OrderRowDto.class
+);
+```
+
+### Scenario C: Functional List & Single-Record Vertical Exports
+
+- **Non-paginated query (`Function<F, List<T>>`):**
+  ```java
+  exportGenerator.generateExcelFunctionalByList(
+          userQueryService::findAllByFilter,
+          filter,
+          job,
+          UserReportDto.class
+  );
+  ```
+- **Single-record vertical layout (`Function<FilterModel, T>` — renders `Field Name | Value` rows, ideal for invoices or profile summaries):**
+  ```java
+  exportGenerator.generateVerticalSingleRecordExcelFunctional(
+          invoiceService::findDetailById,
+          InvoiceFilter::getInvoiceId,
+          filter,
+          job,
+          InvoiceSummaryDto.class
+  );
+  ```
+
+### Choosing the Right `ExportGenerator` Method
+
+| Method | Execution | Best For |
+|---|---|---|
+| `generateExcelFunctional` | Async | Large paginated datasets using an existing `Page<T>` search method |
+| `generateGroupableExcelFunctional` | Async | Paginated datasets grouped under banner rows via `Groupable` |
+| `generateGroupableExcelFunctionalByCustomGroupFunction` | Async | Paginated pre-grouped records mapped with a custom `Function<E, GroupData<T>>` |
+| `generateExcelFunctionalByList` | Async | Non-paginated `Function<F, List<T>>` queries |
+| `generateVerticalSingleRecordExcelFunctional` | Async | Single-record `Key \| Value` sheet fetched via `Function<FilterModel, T>` |
+| `generateFromList` / `generateFromListSync` | Async / Sync | In-memory `List<T>` already available |
+| `generateVerticalSingleRecordSync` | Sync | Single in-memory record (e.g., tests or synchronous jobs) |
 
 ## Optional Customization (Override Only What You Need)
 
