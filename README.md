@@ -102,7 +102,7 @@ The most powerful way to use `ExportGenerator` is to pass **functional interface
 
 When you pass a retrieval function:
 1. `requestExport(...)` immediately saves and returns a `PENDING` `ExportEntity` so your endpoint responds right away.
-2. In the background (`@Async("exportTaskExecutor")`), `ExportGenerator` maps your filter, **automatically fetches all pages** (starting at 10,000 rows/page and scaling to 50,000 for large result sets), generates the `.xlsx` or `.pdf`, uploads it via `IFileService`, and updates the job status (`IN_PROGRESS` → `COMPLETED` or `FAILED`).
+2. In the background (`@Async("exportTaskExecutor")`), `ExportGenerator` maps your filter, **automatically fetches all pages** (in batches of 10,000 rows per page), generates the `.xlsx` or `.pdf`, uploads it via `IFileService`, and updates the job status (`IN_PROGRESS` → `COMPLETED` or `FAILED`).
 
 ### Scenario A: Auto-Paginated Tabular Export (`generateExcelFunctional`)
 

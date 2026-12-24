@@ -130,6 +130,11 @@ class ExportGeneratorTest {
                 .extracting("status")
                 .isEqualTo(HttpStatus.BAD_REQUEST);
 
+        assertThatThrownBy(() -> generator.requestExport(null, null, ExportRequest.builder().name("  ").type(ExportType.EXCEL).build()))
+                .isInstanceOf(ExportException.class)
+                .extracting("status")
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
         properties.getExcel().setUsePersianDates(false);
         ExportEntity entity = generator.requestExport(
                 LocalDate.of(2025, 1, 1),
@@ -138,6 +143,7 @@ class ExportGeneratorTest {
         );
         assertThat(entity.getFileName()).endsWith(".pdf");
         assertThat(entity.getReportName()).isEqualTo("Sales - 2025-01-01 to 2025-01-31");
+        assertThat(entity.getTitle()).isEqualTo("");
         assertThat(entity.getUserId()).isEqualTo("tester");
         assertThat(entity.getStatus()).isEqualTo(ExportStatus.PENDING);
     }
@@ -226,6 +232,41 @@ class ExportGeneratorTest {
             assertThat(sheet.getRow(2).getCell(8).getStringCellValue()).isEqualTo("row-1");
             assertThat(sheet.getRow(3).getCell(8).getStringCellValue()).isEqualTo("row-2");
         }
+    }
+
+    @Test
+    void multiPageExportKeepsConsistentPageSizeAbove20PagesAndDoesNotMutateCallerParams() {
+        ExportEntity entity = generator.requestExport(
+                null, null, ExportRequest.builder().name("Large").title("Large").type(ExportType.EXCEL).build()
+        );
+
+        PageQueryParams callerParams = new PageQueryParams(3, 50, null, null);
+        List<Integer> observedPageSizes = new java.util.ArrayList<>();
+        List<Integer> observedPageNumbers = new java.util.ArrayList<>();
+        AllMappersDto item = new AllMappersDto(null, null, null, null, null, null, SampleEnum.ACTIVE, "row");
+
+        generator.generateExcelFunctional(
+                (filter, params) -> {
+                    observedPageSizes.add(params.getPageSize());
+                    observedPageNumbers.add(params.getPageNumber());
+                    // Simulate 25 total pages (1 item per page) to ensure pageSize never changes mid-iteration
+                    return new PageImpl<>(List.of(item), PageRequest.of(params.getPageNumber(), 1), 25);
+                },
+                f -> f,
+                "filter",
+                callerParams,
+                entity,
+                AllMappersDto.class
+        );
+
+        assertThat(entity.getStatus()).isEqualTo(ExportStatus.COMPLETED);
+        assertThat(observedPageNumbers).hasSize(25);
+        assertThat(observedPageNumbers.get(0)).isZero();
+        assertThat(observedPageNumbers.get(24)).isEqualTo(24);
+        assertThat(observedPageSizes).containsOnly(10000);
+        // Caller params remain untouched
+        assertThat(callerParams.getPageNumber()).isEqualTo(3);
+        assertThat(callerParams.getPageSize()).isEqualTo(50);
     }
 
     @Test

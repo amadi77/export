@@ -41,6 +41,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -65,8 +66,11 @@ public class ExportGenerator {
     private final ExportProperties properties;
 
     public ExportEntity requestExport(LocalDate from, LocalDate to, ExportRequest exportRequest) {
-        if (exportRequest == null || exportRequest.getType() == null) {
-            throw ExportException.badRequest("ExportRequest and export type must not be null");
+        if (exportRequest == null
+                || exportRequest.getType() == null
+                || exportRequest.getName() == null
+                || exportRequest.getName().isBlank()) {
+            throw ExportException.badRequest("ExportRequest name and export type must not be null or blank");
         }
 
         String baseReportName = exportRequest.getReportName() != null
@@ -82,7 +86,7 @@ public class ExportGenerator {
         entity.setStatus(ExportStatus.PENDING);
         entity.setUserId(currentUserProvider.getCurrentUserId());
         entity.setName(exportRequest.getName());
-        entity.setTitle(exportRequest.getTitle());
+        entity.setTitle(exportRequest.getTitle() != null ? exportRequest.getTitle() : "");
         entity.setModuleName(exportRequest.getModuleName());
         entity.setType(exportRequest.getType());
 
@@ -210,19 +214,28 @@ public class ExportGenerator {
             FilterModel filterModel,
             PageQueryParams pageQueryParams
     ) {
-        PageQueryParams params = pageQueryParams != null ? pageQueryParams : new PageQueryParams();
+        PageQueryParams params = new PageQueryParams();
+        if (pageQueryParams != null) {
+            params.setSort(pageQueryParams.getSort());
+            if (pageQueryParams.getSortKey() != null) {
+                params.setSortKey(new LinkedHashSet<>(pageQueryParams.getSortKey()));
+            }
+        }
         params.setPageSize(10000);
         params.setPageNumber(0);
 
         Page<T> result = retrievalFunction.apply(filterModel, params);
-        List<T> items = new LinkedList<>(result.getContent());
-        if (result.getTotalPages() > 20) {
-            params.setPageSize(50000);
+        if (result == null) {
+            return List.of();
         }
+        List<T> items = new LinkedList<>(result.getContent());
         int pageNumber = 2;
         while (result.hasNext()) {
             params.setPageNumber(params.getPageNumber() + 1);
             result = retrievalFunction.apply(filterModel, params);
+            if (result == null) {
+                break;
+            }
             log.info("Fetched export page {} of {}", pageNumber++, result.getTotalPages());
             items.addAll(result.getContent());
         }

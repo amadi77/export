@@ -1,42 +1,38 @@
 package io.github.amadi77.export.util.date;
 
-import java.text.SimpleDateFormat;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.util.Date;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 public final class DateTimeMapper {
-
-    private static final ZoneId TEHRAN_ZONE = ZoneId.of("Asia/Tehran");
 
     private DateTimeMapper() {
     }
 
     public static LocalDateTime convertPersianDateStrToLocalDateTimeWithDelimiter(String pdate, String delimiter) {
-        if (Objects.isNull(pdate) || pdate.isBlank()) {
-            return null;
-        }
-        CalendarTool ca = new CalendarTool();
-        String[] parts = pdate.split(delimiter);
-        ca.setIranianDate(parseInt(parts[0]), parseInt(parts[1]), parseInt(parts[2]));
-        return Instant.ofEpochMilli(parseDate(ca.getGregorianDate2()).getTime())
-                .atZone(TEHRAN_ZONE)
-                .toLocalDateTime();
+        LocalDate date = convertPersianDateStrToLocalDateWithDelimiter(pdate, delimiter);
+        return date != null ? date.atStartOfDay() : null;
     }
 
     public static LocalDate convertPersianDateStrToLocalDateWithDelimiter(String pdate, String delimiter) {
         if (Objects.isNull(pdate) || pdate.isBlank()) {
             return null;
         }
+        if (Objects.isNull(delimiter) || delimiter.isEmpty()) {
+            throw new IllegalArgumentException("Delimiter must not be null or empty");
+        }
+        String[] parts = pdate.trim().split(Pattern.quote(delimiter));
+        if (parts.length != 3) {
+            throw new IllegalArgumentException("Invalid Persian date format: " + pdate);
+        }
         CalendarTool ca = new CalendarTool();
-        String[] parts = pdate.split(delimiter);
-        ca.setIranianDate(parseInt(parts[0]), parseInt(parts[1]), parseInt(parts[2]));
-        return Instant.ofEpochMilli(parseDate(ca.getGregorianDate2()).getTime())
-                .atZone(TEHRAN_ZONE)
-                .toLocalDate();
+        ca.setIranianDate(
+                parsePart(parts[0], pdate),
+                parsePart(parts[1], pdate),
+                parsePart(parts[2], pdate)
+        );
+        return LocalDate.of(ca.getGregorianYear(), ca.getGregorianMonth(), ca.getGregorianDay());
     }
 
     public static String convertLocalDateTimeToPersianDateStr(LocalDateTime localDateTime) {
@@ -66,20 +62,11 @@ public final class DateTimeMapper {
         return ca.getIranianDateWithDelimiter(delimiter);
     }
 
-    private static int parseInt(String s) {
+    private static int parsePart(String part, String originalInput) {
         try {
-            return Integer.parseInt(s);
-        } catch (Exception ignored) {
-            return 0;
-        }
-    }
-
-    private static Date parseDate(String str) {
-        SimpleDateFormat pd = new SimpleDateFormat("yyyy-MM-dd");
-        try {
-            return pd.parse(str);
-        } catch (Exception ignored) {
-            return new Date();
+            return Integer.parseInt(part.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid Persian date value: " + originalInput, e);
         }
     }
 }

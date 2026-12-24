@@ -9,10 +9,13 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.TimeZone;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DateAndPageableUtilsTest {
 
@@ -23,6 +26,27 @@ class DateAndPageableUtilsTest {
         );
         assertThat(persian).isEqualTo("1404/01/01");
         assertThat(PersianDateUtil.getPersianDayOfWeekString(1)).isEqualTo("شنبه");
+    }
+
+    @Test
+    void persianToGregorianHandlesRegexDelimitersAndAllTimezones() {
+        TimeZone original = TimeZone.getDefault();
+        try {
+            for (String tz : List.of("UTC", "Asia/Tokyo", "America/New_York", "Asia/Tehran")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(tz));
+                assertThat(DateTimeMapper.convertPersianDateStrToLocalDateWithDelimiter("1404.01.01", "."))
+                        .isEqualTo(LocalDate.of(2025, 3, 21));
+                assertThat(DateTimeMapper.convertPersianDateStrToLocalDateTimeWithDelimiter("1404/01/01", "/"))
+                        .isEqualTo(LocalDateTime.of(2025, 3, 21, 0, 0));
+            }
+        } finally {
+            TimeZone.setDefault(original);
+        }
+
+        assertThatThrownBy(() -> DateTimeMapper.convertPersianDateStrToLocalDateWithDelimiter("1404-01", "-"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> DateTimeMapper.convertPersianDateStrToLocalDateWithDelimiter("1404/xx/01", "/"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
