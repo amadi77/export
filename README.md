@@ -1,10 +1,10 @@
 # Export Generator (`io.github.amadi77:export-generator`)
 
-A standalone, zero-configuration Spring Boot 3 (Java 21) module for generating tabular, grouped, and single-record **Excel (`.xlsx`)** and **PDF (`.pdf`)** reports with JPA job tracking, async execution, local or custom file storage, and built-in REST endpoints.
+A standalone, zero-configuration Spring Boot 4 (Java 21) module for generating tabular, grouped, and single-record **Excel (`.xlsx`)** and **PDF (`.pdf`)** reports with JPA job tracking, async execution, local or custom file storage, and built-in REST endpoints.
 
 ## Zero-Change Drop-In Installation
 
-This module has **no parent POM dependency** and **no internal project dependencies**. You can add it to any Spring Boot 3 / Java 21 project in either of two ways:
+This module has **no parent POM dependency** and **no internal project dependencies**. You can add it to any Spring Boot 4 / Java 21 project in either of these ways:
 
 ### Option A: Install from GitHub Packages
 

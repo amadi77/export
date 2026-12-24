@@ -16,16 +16,17 @@ public final class ExportSpecification {
 
     public static Specification<ExportEntity> byQueryModel(String userId, ExportQueryModel queryModel) {
         if (queryModel == null) {
-            return Specification.where(isUserId(userId));
+            return isUserId(userId);
         }
-        return Specification
-                .where(isReportNameLike(queryModel.getReportName()))
-                .and(isNameLike(queryModel.getName()))
-                .and(isModuleName(queryModel.getModuleName()))
-                .and(isStatusIn(queryModel.getStatusList()))
-                .and(isCreatedGreaterThanOrEqual(queryModel.getFrom()))
-                .and(isCreatedLessThanOrEqual(queryModel.getTo()))
-                .and(isUserId(userId));
+        return Specification.allOf(
+                isReportNameLike(queryModel.getReportName()),
+                isNameLike(queryModel.getName()),
+                isModuleName(queryModel.getModuleName()),
+                isStatusIn(queryModel.getStatusList()),
+                isCreatedGreaterThanOrEqual(queryModel.getFrom()),
+                isCreatedLessThanOrEqual(queryModel.getTo()),
+                isUserId(userId)
+        );
     }
 
     public static Specification<ExportEntity> isUserId(String userId) {

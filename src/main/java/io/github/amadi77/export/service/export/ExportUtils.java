@@ -9,6 +9,7 @@ import org.apache.poi.ss.usermodel.Footer;
 import org.apache.poi.ss.usermodel.Header;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.PageMargin;
 import org.apache.poi.ss.usermodel.PrintSetup;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -46,9 +47,9 @@ public final class ExportUtils {
         String sheetName = (cfg.getSheetName() == null || cfg.getSheetName().isBlank()) ? "Report" : cfg.getSheetName();
         Sheet sheet = workbook.createSheet(sheetName);
         sheet.setRightToLeft(cfg.isRightToLeft());
-        sheet.setMargin(Sheet.TopMargin, 1.565);
-        sheet.setMargin(Sheet.LeftMargin, 0.3);
-        sheet.setMargin(Sheet.RightMargin, 0.3);
+        sheet.setMargin(PageMargin.TOP, 1.565);
+        sheet.setMargin(PageMargin.LEFT, 0.3);
+        sheet.setMargin(PageMargin.RIGHT, 0.3);
         sheet.setHorizontallyCenter(true);
 
         if (cfg.isShowPrintHeader()) {
